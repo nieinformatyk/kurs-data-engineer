@@ -9,11 +9,3 @@ __pycache__/
 *.pyc
 venv/
 .venv/
-
-# --- Node (Dataform) ---
-node_modules/
-
-# --- Edytor / system ---
-.vscode/
-.DS_Store
-Thumbs.db
