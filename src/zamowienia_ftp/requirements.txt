@@ -1,0 +1,3 @@
+# Biblioteki tej usługi — z tego pliku chmura odtworzy środowisko przy deployu.
+# 6.8: hello world nie potrzebuje żadnej biblioteki spoza Pythona.
+# 6.9: dojdą tu m.in. biblioteki Google do GCS i BigQuery oraz pandas/pyarrow.

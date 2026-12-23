@@ -1,11 +1,10 @@
-# --- Sekrety: to nigdy nie trafia do repo ---
-.env
-*-key.json
-service-account*.json
-credentials*.json
+# środowiska wirtualne — nie idą do repo (odtwarzasz je z requirements.txt)
+.venv/
+venv/
 
-# --- Python ---
+# śmieci Pythona
 __pycache__/
 *.pyc
-venv/
-.venv/
+
+# lokalne sekrety i ustawienia
+.env

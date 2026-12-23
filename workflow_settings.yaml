@@ -1,0 +1,5 @@
+defaultProject: inspiring-lens-435910-m1 # ⚠️ mój projekt, wpisz swój
+defaultLocation: us-central1             # ten sam region co bucket i hurtownia
+defaultDataset: silver
+defaultAssertionDataset: dataform_assertions
+dataformCoreVersion: 3.3.0               # wersja silnika Dataform (aktualna 23.12.2026)
