@@ -2,7 +2,11 @@ config {
   type: "table",
   schema: "gold",
   description: "Sprzedaż złączona z wymiarami (OBT). Ziarno: 1 wiersz = 1 pozycja zamówienia. Atrybuty klienta i produktu z dnia sprzedaży.",
-  tags: ["gold"]
+  tags: ["gold"],
+  bigquery: {
+    partitionBy: "DATE_TRUNC(data_sprzedazy, MONTH)",
+    clusterBy: ["wojewodztwo", "kategoria"]
+  }
 }
 
 SELECT

@@ -2,7 +2,10 @@ config {
   type: "table",
   schema: "silver",
   description: "Fakt sprzedaży. Ziarno: 1 wiersz = 1 pozycja zamówienia (id_pozycji). Korekty jako osobne wiersze.",
-  tags: ["silver"]
+  tags: ["silver"],
+  bigquery: {
+    partitionBy: "DATE(data_ingestion)"
+  }
 }
 
 WITH pozycje AS (                                   -- 1. typy i czyszczenie jak w 3.12
