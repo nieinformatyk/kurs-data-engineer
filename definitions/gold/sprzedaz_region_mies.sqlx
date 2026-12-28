@@ -1,0 +1,23 @@
+config {
+  type: "table",
+  schema: "gold",
+  description: "Sprzedaż pod dashboard regionalny. Ziarno: 1 wiersz = 1 miesiąc × 1 województwo klienta (wersja z dnia sprzedaży). Liczona z silver.",
+  tags: ["gold"]
+}
+
+SELECT
+  d.rok,
+  d.miesiac,
+  k.wojewodztwo,                                        -- NULL = zakup gościa
+  SUM(f.kwota)                     AS sprzedaz,
+  SUM(f.ilosc)                     AS ilosc,
+  COUNT(*)                         AS liczba_pozycji,
+  COUNT(DISTINCT f.id_zamowienia)  AS liczba_zamowien,
+  COUNT(DISTINCT k.klient_id)      AS liczba_klientow,
+  MAX(f.data_ingestion)            AS data_ingestion,
+  CURRENT_TIMESTAMP()              AS data_stworzenia,
+  'dataform'                       AS proces_id
+FROM ${ref("fakt")} f
+LEFT JOIN ${ref("dim_klient")} k ON k.klient_key = f.klient_key
+LEFT JOIN ${ref("dim_data")}   d ON d.data       = f.data_sprzedazy
+GROUP BY d.rok, d.miesiac, k.wojewodztwo

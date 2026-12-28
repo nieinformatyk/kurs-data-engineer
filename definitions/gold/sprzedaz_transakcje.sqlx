@@ -1,0 +1,22 @@
+config {
+  type: "table",
+  schema: "gold",
+  description: "Sprzedaż złączona z wymiarami (OBT). Ziarno: 1 wiersz = 1 pozycja zamówienia. Atrybuty klienta i produktu z dnia sprzedaży.",
+  tags: ["gold"]
+}
+
+SELECT
+  f.fakt_key, f.klient_key, f.produkt_key,
+  f.data_sprzedazy, d.rok, d.kwartal, d.miesiac, d.nazwa_miesiaca, d.nazwa_dnia, d.czy_weekend,
+  f.id_pozycji, f.id_zamowienia, f.kanal, f.koryguje_id_pozycji,
+  k.klient_id, k.imie_nazwisko, k.miasto, k.wojewodztwo, k.segment,
+  p.id_produktu, p.nazwa_produktu, p.kategoria,
+  f.ilosc, f.cena_jednostkowa, f.kwota,
+  f.data_ingestion,
+  CURRENT_TIMESTAMP() AS data_stworzenia,
+  'dataform'          AS proces_id,
+  f.plik_zrodlowy, f.system_zrodlowy
+FROM ${ref("fakt")} f
+LEFT JOIN ${ref("dim_klient")}  k ON k.klient_key  = f.klient_key    -- po surogacie: wersja z dnia sprzedaży
+LEFT JOIN ${ref("dim_produkt")} p ON p.produkt_key = f.produkt_key
+LEFT JOIN ${ref("dim_data")}    d ON d.data        = f.data_sprzedazy

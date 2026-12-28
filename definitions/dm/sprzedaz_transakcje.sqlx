@@ -1,0 +1,19 @@
+config {
+  type: "view",
+  schema: "dm",
+  description: "Transakcje dla raportu. Widok na gold, bez kolumn technicznych.",
+  tags: ["dm"]
+}
+
+-- ref z datasetem: tabela w gold i widok w dm nazywają się tak samo
+SELECT
+  data_sprzedazy,                          -- nazwa jak w raporcie z M3
+  kategoria,                               -- nazwa jak w raporcie z M3
+  kwota            AS wartosc_sprzedazy,   -- w M3 tak nazywała się wartość
+  id_zamowienia,
+  kanal,
+  wojewodztwo,
+  segment,
+  nazwa_produktu,
+  ilosc
+FROM ${ref("gold", "sprzedaz_transakcje")}

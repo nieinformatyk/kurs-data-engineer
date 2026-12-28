@@ -1,0 +1,107 @@
+config {
+  type: "operations",
+  hasOutput: true,
+  schema: "silver",
+  description: "Wymiar produktu, SCD2. Ziarno: 1 wiersz = 1 wersja produktu.",
+  tags: ["silver"]
+}
+
+-- 1. DDL z M4: tworzy tabelę tylko wtedy, gdy jej nie ma. Istniejącej (z historią) nie rusza.
+CREATE TABLE IF NOT EXISTS ${self()} (
+  produkt_key      INT64      NOT NULL,
+  id_produktu      INT64      NOT NULL,
+  nazwa_produktu   STRING,
+  kategoria        STRING,
+
+  -- kolumny historii (4.14) i usunięcia (4.15)
+  data_od          DATE       NOT NULL,
+  data_do          DATE       NOT NULL,   -- bieżąca wersja: '9999-12-31'
+  czy_aktualny     BOOL       NOT NULL,
+  czy_usuniety     BOOL       NOT NULL,   -- 4.15: byt usunięty w źródle
+  row_hash         STRING,                -- z nazwa_produktu i kategoria
+
+  -- kolumny techniczne (4.8)
+  data_ingestion   TIMESTAMP,
+  data_stworzenia  TIMESTAMP  NOT NULL,
+  proces_id        STRING     NOT NULL,
+  plik_zrodlowy    STRING,
+  system_zrodlowy  STRING     NOT NULL,
+
+  PRIMARY KEY (produkt_key) NOT ENFORCED
+);
+
+-- 2. Ładowanie SCD2 z M4 (4.19). Zmieniły się tylko trzy rzeczy: nazwy tabel, okno_od i proces_id.
+BEGIN
+  -- dokąd doszła tabela? pusta tabela = od początku. Zastępuje meta.stan_transformacji
+  DECLARE okno_od DATE DEFAULT (
+    SELECT COALESCE(DATE(MAX(data_ingestion)), DATE '1900-01-01') FROM ${self()});
+
+  CREATE TEMP TABLE nowe_wersje AS
+  WITH stany AS (
+    SELECT
+      id_produktu,                                       -- INT64 już w bronze (6.9)
+      TRIM(nazwa_produktu)              AS nazwa_produktu,
+      UPPER(TRIM(kategoria))            AS kategoria,
+      data_ingestion,                                             -- z Parquetu: ustawił job (6.8), nie parsujemy nazwy pliku
+      _FILE_NAME                        AS plik_zrodlowy,
+      TO_HEX(SHA256(TO_JSON_STRING(STRUCT(
+        TRIM(nazwa_produktu) AS nazwa_produktu, UPPER(TRIM(kategoria)) AS kategoria)))) AS row_hash,
+      dt                                AS data_zmiany        -- źródło nie podaje dnia zmiany
+    FROM ${ref("bronze", "zamowienia")}
+    WHERE dt >= okno_od
+      AND id_produktu IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY id_produktu, dt
+                               ORDER BY _FILE_NAME DESC) = 1
+  ),
+  aktualne AS (
+    SELECT id_produktu, row_hash, data_od
+    FROM ${self()}
+    WHERE czy_aktualny
+  ),
+  nowsze AS (
+    SELECT
+      s.*,
+      a.id_produktu IS NOT NULL         AS czy_znany,
+      COALESCE(LAG(s.row_hash) OVER (PARTITION BY s.id_produktu ORDER BY s.data_zmiany),
+               a.row_hash)              AS poprzedni_hash
+    FROM stany s
+    LEFT JOIN aktualne a ON a.id_produktu = s.id_produktu
+    WHERE a.id_produktu IS NULL OR s.data_zmiany > a.data_od
+  ),
+  zmiany AS (
+    SELECT * FROM nowsze
+    WHERE poprzedni_hash IS NULL OR row_hash <> poprzedni_hash
+  )
+  SELECT
+    * EXCEPT (czy_znany, poprzedni_hash),
+    IF(NOT czy_znany AND ROW_NUMBER() OVER (PARTITION BY id_produktu ORDER BY data_zmiany) = 1,
+       DATE '1900-01-01', data_zmiany)  AS data_od,
+    COALESCE(DATE_SUB(LEAD(data_zmiany) OVER (PARTITION BY id_produktu ORDER BY data_zmiany),
+                      INTERVAL 1 DAY),
+             DATE '9999-12-31')         AS data_do
+  FROM zmiany;
+
+  BEGIN TRANSACTION;
+
+  UPDATE ${self()} d
+  SET    data_do      = DATE_SUB(n.pierwsza_zmiana, INTERVAL 1 DAY),
+         czy_aktualny = FALSE
+  FROM  (SELECT id_produktu, MIN(data_od) AS pierwsza_zmiana
+         FROM nowe_wersje
+         GROUP BY id_produktu) n
+  WHERE  d.id_produktu = n.id_produktu
+    AND  d.czy_aktualny;
+
+  INSERT INTO ${self()}
+    (produkt_key, id_produktu, nazwa_produktu, kategoria,
+     data_od, data_do, czy_aktualny, czy_usuniety, row_hash,
+     data_ingestion, data_stworzenia, proces_id, plik_zrodlowy, system_zrodlowy)
+  SELECT
+    FARM_FINGERPRINT(CONCAT(CAST(id_produktu AS STRING), '|', CAST(data_od AS STRING))),
+    id_produktu, nazwa_produktu, kategoria,
+    data_od, data_do, data_do = DATE '9999-12-31', FALSE, row_hash,
+    data_ingestion, CURRENT_TIMESTAMP(), 'dataform', plik_zrodlowy, 'SKLEP'
+  FROM nowe_wersje;
+
+  COMMIT TRANSACTION;
+END;

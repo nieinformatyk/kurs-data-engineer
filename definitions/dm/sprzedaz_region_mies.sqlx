@@ -1,0 +1,16 @@
+config {
+  type: "view",
+  schema: "dm",
+  description: "Sprzedaż miesięczna po województwach. Nazwy kolumn dla biznesu.",
+  tags: ["dm"]
+}
+
+-- ref z datasetem: tabela w gold i widok w dm nazywają się tak samo
+SELECT
+  DATE(rok, miesiac, 1)                    AS `Miesiąc`,
+  COALESCE(wojewodztwo, 'zakup gościa')    AS `Województwo`,
+  sprzedaz                                 AS `Sprzedaż`,
+  liczba_zamowien                          AS `Liczba zamówień`,
+  liczba_klientow                          AS `Liczba klientów`,
+  SAFE_DIVIDE(sprzedaz, liczba_zamowien)   AS `Średnia wartość zamówienia`
+FROM ${ref("gold", "sprzedaz_region_mies")}

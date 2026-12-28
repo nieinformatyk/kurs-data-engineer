@@ -1,0 +1,46 @@
+config {
+  type: "table",
+  schema: "silver",
+  description: "Fakt sprzedaży. Ziarno: 1 wiersz = 1 pozycja zamówienia (id_pozycji). Korekty jako osobne wiersze.",
+  tags: ["silver"]
+}
+
+WITH pozycje AS (                                   -- 1. typy i czyszczenie jak w 3.12
+  SELECT
+    id_pozycji,
+    id_zamowienia,
+    PARSE_DATE('%d.%m.%Y', data_sprzedazy)                          AS data_sprzedazy,
+    UPPER(TRIM(kanal))                                              AS kanal,
+    klient_id,
+    id_produktu,
+    koryguje_id_pozycji,
+    ilosc,
+    SAFE_CAST(REPLACE(TRIM(cena_jednostkowa), ',', '.') AS NUMERIC) AS cena_jednostkowa,
+    data_ingestion,
+    _FILE_NAME                                                      AS plik_zrodlowy
+  FROM ${ref("bronze", "zamowienia")}
+)
+SELECT
+  FARM_FINGERPRINT(CONCAT('SKLEP|', CAST(p.id_pozycji AS STRING)))  AS fakt_key,
+  k.klient_key,
+  pr.produkt_key,
+  p.data_sprzedazy,
+  p.id_pozycji,
+  p.id_zamowienia,
+  p.kanal,
+  p.koryguje_id_pozycji,
+  p.ilosc,
+  p.cena_jednostkowa,
+  p.ilosc * p.cena_jednostkowa                                      AS kwota,
+  p.data_ingestion,
+  CURRENT_TIMESTAMP()                                               AS data_stworzenia,
+  'dataform'                                                        AS proces_id,
+  p.plik_zrodlowy,
+  'SKLEP'                                                           AS system_zrodlowy
+FROM pozycje p
+LEFT JOIN ${ref("dim_klient")} k                    -- 2. wersja ważna w dniu sprzedaży
+       ON  k.klient_id = p.klient_id
+       AND p.data_sprzedazy BETWEEN k.data_od AND k.data_do
+LEFT JOIN ${ref("dim_produkt")} pr
+       ON  pr.id_produktu = p.id_produktu
+       AND p.data_sprzedazy BETWEEN pr.data_od AND pr.data_do

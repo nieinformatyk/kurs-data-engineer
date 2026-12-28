@@ -1,0 +1,6 @@
+config {
+  type: "declaration",
+  schema: "bronze",
+  name: "zamowienia",
+  description: "Zamówienia z FTP: tabela zewnętrzna na Parquetach z Cloud Run Joba (6.9). Dataform jej nie tworzy, tylko o niej wie."
+}

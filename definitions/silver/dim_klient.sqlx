@@ -1,0 +1,121 @@
+config {
+  type: "operations",
+  hasOutput: true,
+  schema: "silver",
+  description: "Wymiar klienta, SCD2. Ziarno: 1 wiersz = 1 wersja klienta.",
+  tags: ["silver"]
+}
+
+-- 1. DDL z M4: tworzy tabelę tylko wtedy, gdy jej nie ma. Istniejącej (z historią) nie rusza.
+CREATE TABLE IF NOT EXISTS ${self()} (
+  klient_key                INT64      NOT NULL,
+  klient_id                 STRING     NOT NULL,
+
+  imie_nazwisko             STRING,
+  email_klienta             STRING,
+  data_urodzenia            DATE,
+  miasto                    STRING,
+  wojewodztwo               STRING,
+  segment                   STRING,
+  data_modyfikacji_klienta  TIMESTAMP,
+
+  -- kolumny historii (4.14) i usunięcia (4.15)
+  data_od                   DATE       NOT NULL,
+  data_do                   DATE       NOT NULL,   -- bieżąca wersja: '9999-12-31'
+  czy_aktualny              BOOL       NOT NULL,
+  czy_usuniety              BOOL       NOT NULL,   -- 4.15: byt usunięty w źródle
+  row_hash                  STRING,                -- TO_HEX(SHA256(...)) z kolumn biznesowych
+
+  -- kolumny techniczne (4.8)
+  data_ingestion            TIMESTAMP,
+  data_stworzenia           TIMESTAMP  NOT NULL,
+  proces_id                 STRING     NOT NULL,
+  plik_zrodlowy             STRING,
+  system_zrodlowy           STRING     NOT NULL,
+
+  PRIMARY KEY (klient_key) NOT ENFORCED
+);
+
+-- 2. Ładowanie SCD2 z M4 (4.19). Zmieniły się tylko trzy rzeczy: nazwy tabel, okno_od i proces_id.
+BEGIN
+  -- dokąd doszła tabela? pusta tabela = od początku. Zastępuje meta.stan_transformacji
+  DECLARE okno_od DATE DEFAULT (
+    SELECT COALESCE(DATE(MAX(data_ingestion)), DATE '1900-01-01') FROM ${self()});
+
+  -- krok 0: nowe wersje z okna, od razu z data_od i data_do
+  CREATE TEMP TABLE nowe_wersje AS
+  WITH stany AS (                                     -- a) jeden stan na klienta na dzień
+    SELECT
+      klient_id, imie_nazwisko, email_klienta,
+      SAFE_CAST(data_urodzenia AS DATE)                AS data_urodzenia,
+      miasto, wojewodztwo, segment,
+      SAFE_CAST(data_modyfikacji_klienta AS TIMESTAMP) AS data_modyfikacji_klienta,
+      data_ingestion,                                             -- z Parquetu: ustawił job (6.8), nie parsujemy nazwy pliku
+      _FILE_NAME                                       AS plik_zrodlowy,
+      TO_HEX(SHA256(TO_JSON_STRING(STRUCT(
+        imie_nazwisko, email_klienta, SAFE_CAST(data_urodzenia AS DATE) AS data_urodzenia,
+        miasto, wojewodztwo, segment))))               AS row_hash,
+      DATE(SAFE_CAST(data_modyfikacji_klienta AS TIMESTAMP)) AS data_zmiany
+    FROM ${ref("bronze", "zamowienia")}
+    WHERE dt >= okno_od                               -- pruning: starsze pliki nieczytane (4.5)
+      AND klient_id IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (
+              PARTITION BY klient_id, DATE(SAFE_CAST(data_modyfikacji_klienta AS TIMESTAMP))
+              ORDER BY data_modyfikacji_klienta DESC, _FILE_NAME DESC) = 1
+  ),
+  aktualne AS (                                       -- b) aktualna wersja znanych klientów
+    SELECT klient_id, row_hash, data_od
+    FROM ${self()}
+    WHERE czy_aktualny
+  ),
+  nowsze AS (                                         -- c) tylko stany późniejsze niż aktualna wersja
+    SELECT
+      s.*,
+      a.klient_id IS NOT NULL                         AS czy_znany,
+      COALESCE(LAG(s.row_hash) OVER (PARTITION BY s.klient_id ORDER BY s.data_zmiany),
+               a.row_hash)                            AS poprzedni_hash  -- poprzedni stan albo silver
+    FROM stany s
+    LEFT JOIN aktualne a ON a.klient_id = s.klient_id
+    WHERE a.klient_id IS NULL OR s.data_zmiany > a.data_od
+  ),
+  zmiany AS (                                         -- d) zostają tylko prawdziwe zmiany
+    SELECT * FROM nowsze
+    WHERE poprzedni_hash IS NULL OR row_hash <> poprzedni_hash
+  )
+  SELECT                                              -- e) zakres ważności każdej nowej wersji
+    * EXCEPT (czy_znany, poprzedni_hash),
+    IF(NOT czy_znany AND ROW_NUMBER() OVER (PARTITION BY klient_id ORDER BY data_zmiany) = 1,
+       DATE '1900-01-01', data_zmiany)                AS data_od,
+    COALESCE(DATE_SUB(LEAD(data_zmiany) OVER (PARTITION BY klient_id ORDER BY data_zmiany),
+                      INTERVAL 1 DAY),
+             DATE '9999-12-31')                       AS data_do
+  FROM zmiany;
+
+  BEGIN TRANSACTION;
+
+  -- krok 1: zamknij aktualną wersję klientów, którzy dostają nowe wersje
+  UPDATE ${self()} d
+  SET    data_do      = DATE_SUB(n.pierwsza_zmiana, INTERVAL 1 DAY),
+         czy_aktualny = FALSE
+  FROM  (SELECT klient_id, MIN(data_od) AS pierwsza_zmiana
+         FROM nowe_wersje
+         GROUP BY klient_id) n
+  WHERE  d.klient_id = n.klient_id
+    AND  d.czy_aktualny;
+
+  -- krok 2: wstaw wszystkie nowe wersje; aktualna jest ta z data_do = 9999-12-31
+  INSERT INTO ${self()}
+    (klient_key, klient_id, imie_nazwisko, email_klienta, data_urodzenia,
+     miasto, wojewodztwo, segment, data_modyfikacji_klienta,
+     data_od, data_do, czy_aktualny, czy_usuniety, row_hash,
+     data_ingestion, data_stworzenia, proces_id, plik_zrodlowy, system_zrodlowy)
+  SELECT
+    FARM_FINGERPRINT(CONCAT(klient_id, '|', CAST(data_od AS STRING))),
+    klient_id, imie_nazwisko, email_klienta, data_urodzenia,
+    miasto, wojewodztwo, segment, data_modyfikacji_klienta,
+    data_od, data_do, data_do = DATE '9999-12-31', FALSE, row_hash,
+    data_ingestion, CURRENT_TIMESTAMP(), 'dataform', plik_zrodlowy, 'SKLEP'
+  FROM nowe_wersje;
+
+  COMMIT TRANSACTION;
+END;

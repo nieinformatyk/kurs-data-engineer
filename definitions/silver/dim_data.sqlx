@@ -1,0 +1,25 @@
+config {
+  type: "table",
+  schema: "silver",
+  description: "Kalendarz. Ziarno: 1 wiersz = 1 dzień. Kluczem jest sama data.",
+  tags: ["silver"]
+}
+
+SELECT
+  d                                        AS data,
+  EXTRACT(YEAR    FROM d)                  AS rok,
+  EXTRACT(QUARTER FROM d)                  AS kwartal,
+  EXTRACT(MONTH   FROM d)                  AS miesiac,
+  ['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec',
+   'sierpień','wrzesień','październik','listopad','grudzień']
+    [OFFSET(EXTRACT(MONTH FROM d) - 1)]    AS nazwa_miesiaca,
+  MOD(EXTRACT(DAYOFWEEK FROM d) + 5, 7) + 1 AS dzien_tygodnia,
+  ['poniedziałek','wtorek','środa','czwartek','piątek','sobota','niedziela']
+    [OFFSET(MOD(EXTRACT(DAYOFWEEK FROM d) + 5, 7))] AS nazwa_dnia,
+  EXTRACT(DAYOFWEEK FROM d) IN (1, 7)      AS czy_weekend,
+  CAST(NULL AS TIMESTAMP)                  AS data_ingestion,   -- nie ma pliku; typ podajesz sam
+  CURRENT_TIMESTAMP()                      AS data_stworzenia,
+  'dataform'                               AS proces_id,
+  CAST(NULL AS STRING)                     AS plik_zrodlowy,    -- nie ma pliku
+  'DWH'                                    AS system_zrodlowy   -- wytworzyła go hurtownia
+FROM UNNEST(GENERATE_DATE_ARRAY('2020-01-01', '2030-12-31')) AS d
