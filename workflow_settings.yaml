@@ -3,3 +3,5 @@ defaultLocation: us-central1             # ten sam region co bucket i hurtownia
 defaultDataset: silver
 defaultAssertionDataset: dataform_assertions
 dataformCoreVersion: 3.3.0               # wersja silnika Dataform (aktualna 23.12.2026)
+vars:
+  od_backfill: ""   

@@ -1,11 +1,22 @@
 config {
-  type: "table",
+  type: "incremental",
   schema: "silver",
   description: "Fakt sprzedaży. Ziarno: 1 wiersz = 1 pozycja zamówienia (id_pozycji). Korekty jako osobne wiersze.",
   tags: ["silver"],
+  uniqueKey: ["fakt_key"],
   bigquery: {
     partitionBy: "DATE(data_ingestion)"
   }
+}
+
+pre_operations {
+  DECLARE okno_od DATE DEFAULT (
+    ${when(incremental(),
+      when(dataform.projectConfig.vars.od_backfill,
+        `SELECT DATE '${dataform.projectConfig.vars.od_backfill}'`,
+        `SELECT COALESCE(DATE(MAX(data_ingestion)), DATE '1900-01-01') FROM ${self()}`),
+      `SELECT DATE '1900-01-01'`)}
+  )
 }
 
 WITH pozycje AS (                                   -- 1. typy i czyszczenie jak w 3.12
@@ -22,6 +33,7 @@ WITH pozycje AS (                                   -- 1. typy i czyszczenie jak
     data_ingestion,
     _FILE_NAME                                                      AS plik_zrodlowy
   FROM ${ref("bronze", "zamowienia")}
+  WHERE dt >= okno_od                               -- tylko pliki od miejsca, do którego doszła tabela
 )
 SELECT
   FARM_FINGERPRINT(CONCAT('SKLEP|', CAST(p.id_pozycji AS STRING)))  AS fakt_key,

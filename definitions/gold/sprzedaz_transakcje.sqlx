@@ -1,12 +1,23 @@
 config {
-  type: "table",
+  type: "incremental",
   schema: "gold",
   description: "Sprzedaż złączona z wymiarami (OBT). Ziarno: 1 wiersz = 1 pozycja zamówienia. Atrybuty klienta i produktu z dnia sprzedaży.",
   tags: ["gold"],
+  uniqueKey: ["fakt_key"],
   bigquery: {
     partitionBy: "DATE_TRUNC(data_sprzedazy, MONTH)",
     clusterBy: ["wojewodztwo", "kategoria"]
   }
+}
+
+pre_operations {
+  DECLARE okno_od DATE DEFAULT (
+    ${when(incremental(),
+      when(dataform.projectConfig.vars.od_backfill,
+        `SELECT DATE '${dataform.projectConfig.vars.od_backfill}'`,
+        `SELECT COALESCE(DATE(MAX(data_ingestion)), DATE '1900-01-01') FROM ${self()}`),
+      `SELECT DATE '1900-01-01'`)}
+  )
 }
 
 SELECT
@@ -24,3 +35,4 @@ FROM ${ref("fakt")} f
 LEFT JOIN ${ref("dim_klient")}  k ON k.klient_key  = f.klient_key    -- po surogacie: wersja z dnia sprzedaży
 LEFT JOIN ${ref("dim_produkt")} p ON p.produkt_key = f.produkt_key
 LEFT JOIN ${ref("dim_data")}    d ON d.data        = f.data_sprzedazy
+WHERE DATE(f.data_ingestion) >= okno_od
