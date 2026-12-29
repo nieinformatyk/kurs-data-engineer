@@ -1,0 +1,6 @@
+config {
+  type: "declaration",
+  schema: "bronze",
+  name: "cele_sprzedazowe",
+  description: "Cele sprzedażowe od działu sprzedaży: tabela zewnętrzna na Parquetach z Cloud Function (6.11). Dataform jej nie tworzy, tylko o niej wie."
+}

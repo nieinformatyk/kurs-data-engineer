@@ -1,0 +1,25 @@
+config {
+  type: "table",
+  schema: "gold",
+  description: "Plan kontra wykonanie. Ziarno: 1 wiersz = 1 miesiąc × 1 województwo z planu. Bez zakupów gości, bo nie mają województwa.",
+  tags: ["gold"],
+  dependOnDependencyAssertions: true,
+  assertions: {
+    uniqueKey: ["rok", "miesiac", "wojewodztwo"]
+  }
+}
+
+SELECT
+  c.rok,
+  c.miesiac,
+  c.wojewodztwo,
+  c.cel_sprzedazy,
+  s.sprzedaz,                                       -- NULL = miesiąc bez sprzedaży, np. jeszcze się nie zaczął
+  ROUND(SAFE_DIVIDE(s.sprzedaz, c.cel_sprzedazy) * 100, 1) AS procent_celu,
+  CURRENT_TIMESTAMP()                               AS data_stworzenia,
+  'dataform'                                        AS proces_id
+FROM ${ref("fakt_cele_sprzedazowe")} c              -- plan po lewej: miesiąc bez sprzedaży nie zniknie
+LEFT JOIN ${ref("gold", "sprzedaz_region_mies")} s
+       ON  s.rok         = c.rok
+       AND s.miesiac     = c.miesiac
+       AND s.wojewodztwo = c.wojewodztwo

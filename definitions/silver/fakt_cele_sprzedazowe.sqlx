@@ -1,0 +1,23 @@
+config {
+  type: "table",
+  schema: "silver",
+  description: "Fakt celów sprzedażowych (aktualny plan). Ziarno: 1 wiersz = 1 miesiąc × 1 województwo.",
+  tags: ["silver", "cele_sprzedazowe"],            // drugi tag = folder w GCS (8.7)
+  assertions: {
+    uniqueKey: ["rok", "miesiac", "wojewodztwo"],   // dwa pliki naraz = duble = test pada
+    nonNull: ["cel_sprzedazy"]                      // kwota, której nie da się odczytać
+  }
+}
+
+SELECT
+  rok,
+  miesiac,
+  TRIM(wojewodztwo)                                               AS wojewodztwo,
+  SAFE_CAST(REPLACE(TRIM(cel_sprzedazy_zl), ',', '.') AS NUMERIC) AS cel_sprzedazy,
+  data_ingestion,
+  CURRENT_TIMESTAMP()                                             AS data_stworzenia,
+  'dataform'                                                      AS proces_id,
+  plik_zrodlowy
+FROM ${ref("bronze", "cele_sprzedazowe")}
+-- snapshot: każdy plik to komplet, więc bierzemy tylko najnowszy
+WHERE data_ingestion = (SELECT MAX(data_ingestion) FROM ${ref("bronze", "cele_sprzedazowe")})
