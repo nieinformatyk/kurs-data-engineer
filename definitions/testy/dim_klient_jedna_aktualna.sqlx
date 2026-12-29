@@ -1,0 +1,8 @@
+config { type: "assertion" }
+
+-- zły wiersz = klient, który ma więcej niż jedną aktualną wersję
+SELECT klient_id, COUNT(*) AS ile_aktualnych
+FROM ${ref("dim_klient")}
+WHERE czy_aktualny
+GROUP BY klient_id
+HAVING COUNT(*) > 1

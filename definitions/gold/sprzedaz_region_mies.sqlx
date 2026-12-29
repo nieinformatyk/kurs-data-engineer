@@ -2,7 +2,8 @@ config {
   type: "table",
   schema: "gold",
   description: "Sprzedaż pod dashboard regionalny. Ziarno: 1 wiersz = 1 miesiąc × 1 województwo klienta (wersja z dnia sprzedaży). Liczona z silver.",
-  tags: ["gold"]
+  tags: ["gold"],
+  dependOnDependencyAssertions: true
 }
 
 SELECT

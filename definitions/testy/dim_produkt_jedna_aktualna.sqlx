@@ -1,0 +1,8 @@
+config { type: "assertion" }
+
+-- zły wiersz = produkt, który ma więcej niż jedną aktualną wersję
+SELECT id_produktu, COUNT(*) AS ile_aktualnych
+FROM ${ref("dim_produkt")}
+WHERE czy_aktualny
+GROUP BY id_produktu
+HAVING COUNT(*) > 1

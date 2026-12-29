@@ -7,10 +7,16 @@ config {
   bigquery: {
     partitionBy: "DATE_TRUNC(data_sprzedazy, MONTH)",
     clusterBy: ["wojewodztwo", "kategoria"]
+  },
+  dependOnDependencyAssertions: true,
+  assertions: {
+    uniqueKey: ["fakt_key"]
   }
 }
 
 pre_operations {
+  -- od kiedy czytać? pierwszy przebieg i full refresh = od początku
+  -- wpisany od_backfill (workflow_settings.yaml) = od tej daty; pusty = od miejsca, do którego doszła tabela
   DECLARE okno_od DATE DEFAULT (
     ${when(incremental(),
       when(dataform.projectConfig.vars.od_backfill,
