@@ -3,11 +3,11 @@ config { type: "assertion" }
 -- ta sama miara na trzech ziarnach: trzy sumy muszą być równe
 WITH sumy AS (
   SELECT
-    (SELECT SUM(kwota)    FROM ${resolve("fakt")})                 AS silver_fakt,
+    (SELECT SUM(kwota)    FROM ${resolve("fakt")})                     AS silver_fakt,   -- resolve, nie ref: inaczej pętla
     (SELECT SUM(kwota)    FROM ${ref("gold", "sprzedaz_transakcje")})  AS gold_transakcje,
     (SELECT SUM(sprzedaz) FROM ${ref("gold", "sprzedaz_region_mies")}) AS gold_region_mies
 )
 SELECT *
 FROM sumy
-WHERE silver_fakt <> gold_transakcje
-   OR silver_fakt <> gold_region_mies
+WHERE silver_fakt IS DISTINCT FROM gold_transakcje      -- jak <>, ale widzi też NULL
+   OR silver_fakt IS DISTINCT FROM gold_region_mies
