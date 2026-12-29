@@ -3,7 +3,7 @@ config { type: "assertion" }
 -- ta sama miara na trzech ziarnach: trzy sumy muszą być równe
 WITH sumy AS (
   SELECT
-    (SELECT SUM(kwota)    FROM ${resolve("fakt")})                     AS silver_fakt,   -- resolve, nie ref: inaczej pętla
+    (SELECT SUM(kwota)    FROM ${resolve("fakt_sprzedaz")})                     AS silver_fakt,   -- resolve, nie ref: inaczej pętla
     (SELECT SUM(kwota)    FROM ${ref("gold", "sprzedaz_transakcje")})  AS gold_transakcje,
     (SELECT SUM(sprzedaz) FROM ${ref("gold", "sprzedaz_region_mies")}) AS gold_region_mies
 )
