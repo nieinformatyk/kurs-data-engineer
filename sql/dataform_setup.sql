@@ -12,7 +12,7 @@ GRANT `roles/bigquery.dataEditor` ON SCHEMA dm     TO "serviceAccount:sa-datafor
 CREATE SCHEMA IF NOT EXISTS stary_etl OPTIONS (location = 'us-central1');
 CREATE TABLE stary_etl.dim_klient           COPY silver.dim_klient;
 CREATE TABLE stary_etl.dim_produkt          COPY silver.dim_produkt;
-CREATE TABLE stary_etl.fakt                 COPY silver.fakt;
+CREATE TABLE stary_etl.fakt_sprzedaz                 COPY silver.fakt_sprzedaz;
 CREATE TABLE stary_etl.sprzedaz_transakcje  COPY gold.sprzedaz_transakcje;
 CREATE TABLE stary_etl.sprzedaz_region_mies COPY gold.sprzedaz_region_mies;
 
@@ -20,7 +20,7 @@ CREATE TABLE stary_etl.sprzedaz_region_mies COPY gold.sprzedaz_region_mies;
 --    Kopia się nie udała? Skrypt zatrzymał się wyżej i niczego nie usunął.
 DROP TABLE gold.sprzedaz_region_mies;
 DROP TABLE gold.sprzedaz_transakcje;
-DROP TABLE silver.fakt;
+DROP TABLE silver.fakt_sprzedaz;
 DROP TABLE silver.dim_klient;
 DROP TABLE silver.dim_produkt;
 DROP TABLE silver.dim_data;             -- bez kopii: kalendarz jest w całości wyliczany

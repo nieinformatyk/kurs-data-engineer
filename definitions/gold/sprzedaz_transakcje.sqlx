@@ -37,7 +37,7 @@ SELECT
   CURRENT_TIMESTAMP() AS data_stworzenia,
   'dataform'          AS proces_id,
   f.plik_zrodlowy, f.system_zrodlowy
-FROM ${ref("fakt")} f
+FROM ${ref("fakt_sprzedaz")} f
 LEFT JOIN ${ref("dim_klient")}  k ON k.klient_key  = f.klient_key    -- po surogacie: wersja z dnia sprzedaży
 LEFT JOIN ${ref("dim_produkt")} p ON p.produkt_key = f.produkt_key
 LEFT JOIN ${ref("dim_data")}    d ON d.data        = f.data_sprzedazy
